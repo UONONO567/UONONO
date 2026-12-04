@@ -69,12 +69,13 @@ async function gh<T>(path: string, revalidate = CACHE_SECONDS): Promise<T> {
   });
 
   if (!response.ok) {
-    let message = "GitHub API request failed";
+    let message = `GitHub API request failed (HTTP ${response.status})`;
+    const text = await response.text().catch(() => "");
     try {
-      const body = (await response.json()) as { message?: string };
-      message = body.message ?? message;
+      const body = JSON.parse(text) as { message?: string };
+      if (body.message) message = `HTTP ${response.status}: ${body.message}`;
     } catch {
-      // ignore malformed error body
+      if (text) message = `HTTP ${response.status}: ${text.slice(0, 120)}`;
     }
     throw new GithubError(response.status, message);
   }
