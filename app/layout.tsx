@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import Script from "next/script";
 import { ScanEye } from "lucide-react";
 import "./globals.css";
 
@@ -37,6 +38,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <span>RepoLens · 用数据看懂一个开源项目</span>
           <span>Built with Next.js & GitHub API</span>
         </footer>
+        <Script
+          src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"
+          strategy="afterInteractive"
+        />
       </body>
     </html>
   );
