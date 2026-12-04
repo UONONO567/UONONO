@@ -1,0 +1,224 @@
+import { GithubError } from "./types";
+import type {
+  ActivityWeek,
+  Contributor,
+  IssueStats,
+  LanguageStat,
+  RepoBasic,
+  RepoInput,
+} from "./types";
+
+const API_BASE = "https://api.github.com";
+const CACHE_SECONDS = 3600;
+
+interface GithubRepo {
+  name: string;
+  full_name: string;
+  description: string | null;
+  owner: { login: string; avatar_url: string; html_url: string };
+  stargazers_count: number;
+  forks_count: number;
+  subscribers_count?: number;
+  open_issues_count: number;
+  default_branch: string;
+  created_at: string;
+  updated_at: string;
+  pushed_at: string;
+  license: { spdx_id: string } | null;
+  homepage: string | null;
+  topics?: string[];
+  language: string | null;
+}
+
+interface GithubContributor {
+  login: string;
+  avatar_url: string;
+  html_url: string;
+  contributions: number;
+}
+
+interface GithubIssue {
+  state: "open" | "closed";
+  created_at: string;
+  closed_at: string | null;
+  pull_request?: unknown;
+}
+
+interface GithubActivityWeek {
+  days: number[];
+  total: number;
+  week: number;
+}
+
+function requestHeaders(): HeadersInit {
+  const headers: Record<string, string> = {
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "RepoLens",
+  };
+  if (process.env.GITHUB_TOKEN) {
+    headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  }
+  return headers;
+}
+
+async function gh<T>(path: string, revalidate = CACHE_SECONDS): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    headers: requestHeaders(),
+    next: { revalidate },
+  });
+
+  if (!response.ok) {
+    let message = "GitHub API request failed";
+    try {
+      const body = (await response.json()) as { message?: string };
+      message = body.message ?? message;
+    } catch {
+      // ignore malformed error body
+    }
+    throw new GithubError(response.status, message);
+  }
+
+  return (await response.json()) as T;
+}
+
+/** GitHub stats endpoints return 202 while computing; retry a few times. */
+async function ghStats<T>(path: string): Promise<T | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const response = await fetch(`${API_BASE}${path}`, {
+      headers: requestHeaders(),
+      cache: "no-store",
+    });
+
+    if (response.status === 202) {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      continue;
+    }
+    if (!response.ok) return null;
+    return (await response.json()) as T;
+  }
+  return null;
+}
+
+function toRepoBasic(data: GithubRepo, hasReadme: boolean, hasCI: boolean): RepoBasic {
+  return {
+    name: data.name,
+    fullName: data.full_name,
+    description: data.description,
+    owner: {
+      login: data.owner.login,
+      avatarUrl: data.owner.avatar_url,
+      profile: data.owner.html_url,
+    },
+    stars: data.stargazers_count,
+    forks: data.forks_count,
+    watchers: data.subscribers_count ?? 0,
+    openIssues: data.open_issues_count,
+    defaultBranch: data.default_branch,
+    createdAt: data.created_at,
+    updatedAt: data.updated_at,
+    pushedAt: data.pushed_at,
+    license: data.license?.spdx_id && data.license.spdx_id !== "NOASSERTION"
+      ? data.license.spdx_id
+      : null,
+    homepage: data.homepage || null,
+    topics: data.topics ?? [],
+    language: data.language,
+    hasReadme,
+    hasCI,
+  };
+}
+
+function toLanguages(raw: Record<string, number>): LanguageStat[] {
+  const total = Object.values(raw).reduce((sum, bytes) => sum + bytes, 0);
+  if (!total) return [];
+  return Object.entries(raw)
+    .map(([name, bytes]) => ({
+      name,
+      bytes,
+      percent: Math.round((bytes / total) * 1000) / 10,
+    }))
+    .sort((a, b) => b.bytes - a.bytes);
+}
+
+function toContributors(raw: GithubContributor[]): Contributor[] {
+  return raw
+    .filter((item) => item.login && !item.login.endsWith("[bot]"))
+    .slice(0, 10)
+    .map((item) => ({
+      login: item.login,
+      avatarUrl: item.avatar_url,
+      profile: item.html_url,
+      contributions: item.contributions,
+    }));
+}
+
+function toIssueStats(raw: GithubIssue[]): IssueStats {
+  const issues = raw.filter((item) => !item.pull_request);
+  const closed = issues.filter(
+    (item) => item.state === "closed" && item.closed_at !== null,
+  );
+  const totalCloseDays = closed.reduce((sum, item) => {
+    const duration =
+      Date.parse(item.closed_at as string) - Date.parse(item.created_at);
+    return sum + Math.max(0, duration / 86_400_000);
+  }, 0);
+
+  return {
+    sampled: issues.length,
+    open: issues.filter((item) => item.state === "open").length,
+    closed: closed.length,
+    closeRate: issues.length ? closed.length / issues.length : 0,
+    avgCloseDays: closed.length
+      ? Math.round((totalCloseDays / closed.length) * 10) / 10
+      : null,
+  };
+}
+
+/** Fetch all raw pieces in parallel; optional pieces degrade gracefully. */
+export async function fetchRepository(input: RepoInput): Promise<{
+  repo: RepoBasic;
+  languages: LanguageStat[];
+  contributors: Contributor[];
+  activity: ActivityWeek[];
+  issues: IssueStats;
+}> {
+  const path = `/repos/${encodeURIComponent(input.owner)}/${encodeURIComponent(input.repo)}`;
+
+  const [repoResult, languagesResult, contributorsResult, issuesResult, readmeResult, ciResult] =
+    await Promise.allSettled([
+      gh<GithubRepo>(path),
+      gh<Record<string, number>>(`${path}/languages`),
+      gh<GithubContributor[]>(`${path}/contributors?per_page=10`),
+      gh<GithubIssue[]>(`${path}/issues?state=all&per_page=100&sort=updated&direction=desc`),
+      gh(`${path}/readme`, 86_400).then(() => true).catch(() => false),
+      gh(`${path}/contents/.github/workflows`, 86_400).then(() => true).catch(() => false),
+    ]);
+
+  if (repoResult.status === "rejected") throw repoResult.reason;
+
+  const activityRaw = await ghStats<GithubActivityWeek[]>(`${path}/stats/commit_activity`);
+  const activity: ActivityWeek[] = (activityRaw ?? []).map((week) => ({
+    week: week.week,
+    days: week.days,
+    total: week.total,
+  }));
+
+  return {
+    repo: toRepoBasic(
+      repoResult.value,
+      readmeResult.status === "fulfilled" ? readmeResult.value : false,
+      ciResult.status === "fulfilled" ? ciResult.value : false,
+    ),
+    languages: languagesResult.status === "fulfilled"
+      ? toLanguages(languagesResult.value)
+      : [],
+    contributors: contributorsResult.status === "fulfilled"
+      ? toContributors(contributorsResult.value)
+      : [],
+    activity,
+    issues: issuesResult.status === "fulfilled"
+      ? toIssueStats(issuesResult.value)
+      : { sampled: 0, open: 0, closed: 0, closeRate: 0, avgCloseDays: null },
+  };
+}
