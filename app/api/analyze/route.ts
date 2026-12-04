@@ -42,6 +42,7 @@ export async function GET(request: NextRequest) {
       }
     }
     console.error("Analyze failed:", error);
-    return NextResponse.json({ error: "分析失败，请稍后重试" }, { status: 500 });
+    const detail = error instanceof Error ? error.message : String(error);
+    return NextResponse.json({ error: `分析失败：${detail}` }, { status: 500 });
   }
 }
