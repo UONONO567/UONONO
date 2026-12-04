@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AlertCircle } from "lucide-react";
 import ReportView from "@/components/ReportView";
+import { analyzeInBrowser } from "@/lib/browser";
 import type { AnalysisReport } from "@/lib/types";
 
 function LoadingState() {
@@ -37,14 +38,7 @@ function ReportContent() {
     setError(null);
     setData(null);
 
-    fetch(
-      `/api/analyze?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}`,
-    )
-      .then(async (response) => {
-        const body = await response.json();
-        if (!response.ok) throw new Error(body.error ?? "分析失败");
-        return body as AnalysisReport;
-      })
+    analyzeInBrowser(owner, repo)
       .then((result) => {
         if (!cancelled) setData(result);
       })

@@ -54,18 +54,20 @@ function requestHeaders(): HeadersInit {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
-    "User-Agent": "RepoLens",
   };
-  if (process.env.GITHUB_TOKEN) {
-    headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  // GITHUB_TOKEN is server-only; browsers must never send Authorization here.
+  const token = typeof process !== "undefined" ? process.env.GITHUB_TOKEN : undefined;
+  if (token && typeof window === "undefined") {
+    headers.Authorization = `Bearer ${token}`;
   }
   return headers;
 }
 
 async function gh<T>(path: string, revalidate = CACHE_SECONDS): Promise<T> {
+  const isBrowser = typeof window !== "undefined";
   const response = await fetch(`${API_BASE}${path}`, {
     headers: requestHeaders(),
-    next: { revalidate },
+    ...(isBrowser ? { cache: "no-store" as const } : { next: { revalidate } }),
   });
 
   if (!response.ok) {
