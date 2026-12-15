@@ -2,7 +2,7 @@
 
 > 输入任意 GitHub 仓库，30 秒生成一份可分享的可视化分析报告。
 
-**[▶ 在线体验](https://repolens.app.workbuddy.host/?sharecode=ZA7O47APAW)**
+**[▶ 在线体验（免费静态托管，永久可访问）](https://uonono567.github.io/UONONO/)**
 
 ![RepoLens 分析报告](docs/report-full.png)
 
@@ -25,7 +25,7 @@ RepoLens 是一个基于 Next.js 的开源工具，把 GitHub 仓库的原始数
 | 数据 | GitHub REST API（仓库、语言、贡献者、提交、Issue、README、CI） |
 | 可视化 | 原生 SVG 自研环形图、热力图、评分仪表盘（零图表库依赖） |
 | 样式 | CSS Variables + 响应式布局 |
-| 部署 | Vercel / 任意 Node.js 托管平台 |
+| 部署 | GitHub Pages 静态托管（0 成本） / Vercel / 任意 Node.js 平台 |
 
 ## 快速开始
 
@@ -49,7 +49,22 @@ cp .env.example .env.local
 
 ## 部署
 
-在 [Vercel](https://vercel.com) 导入本仓库，框架选择 Next.js，无需额外配置即可部署。如需稳定高频访问，在环境变量中补充 `GITHUB_TOKEN`。
+分析逻辑全部运行在浏览器里，GitHub REST API 支持跨域调用，所以本项目不需要任何后端，可托管在任意静态站点。
+
+### 免费方案：GitHub Pages（本项目采用）
+
+```bash
+npm install
+NEXT_PUBLIC_BASE_PATH=/UONONO npm run build:static   # Windows PowerShell: $env:NEXT_PUBLIC_BASE_PATH='/UONONO'; npm run build:static
+```
+
+产物在 `out/` 目录，推送到 `gh-pages` 分支即可访问 `https://<username>.github.io/<repo>/`。
+`build:static` 会在构建期间临时移出 `app/api`（静态导出不支持 Route Handler），构建完成后自动恢复。
+
+### 其他方案
+
+- **Vercel**：导入仓库，框架选择 Next.js，无需配置即可部署；如需高频访问可在环境变量补充 `GITHUB_TOKEN`。
+- **任意 Node 托管**：`npm run build && npm start`，服务端路由 `/api/analyze` 同时可用。
 
 ## 项目结构
 
@@ -66,6 +81,7 @@ repolens/
 │   ├── analyze.ts             # 健康评分算法
 │   └── types.ts               # 类型定义
 └── .github/workflows/ci.yml   # 类型检查与构建流水线
+└── scripts/build-static.mjs   # 一键生成可托管到 Pages 的静态产物
 ```
 
 ## API

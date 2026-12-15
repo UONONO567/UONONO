@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AlertCircle } from "lucide-react";
 import ReportView from "@/components/ReportView";
@@ -64,7 +65,7 @@ function ReportContent() {
         <button className="retry-button" onClick={() => setReloadKey((key) => key + 1)}>
           重新尝试
         </button>
-        <a className="back-link" href="/">← 返回首页</a>
+        <Link className="back-link" href="/">← 返回首页</Link>
       </div>
     );
   }

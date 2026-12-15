@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   Check,
   Copy,
@@ -53,7 +54,7 @@ export default function ReportView({ report }: { report: AnalysisReport }) {
     <>
       <div className="report-top">
         <div>
-          <a className="back-link" href="/">← 返回首页</a>
+          <Link className="back-link" href="/">← 返回首页</Link>
           <div className="repo-heading">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img className="repo-avatar" src={repo.owner.avatarUrl} alt={repo.owner.login} />
