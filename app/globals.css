@@ -275,7 +275,8 @@ button, input { font: inherit; }
 }
 
 .repo-heading h1 { margin: 0; font-size: 28px; letter-spacing: -0.6px; font-weight: 680; }
-.repo-heading .repo-owner { color: var(--muted); font-weight: 400; font-size: 18px; }
+.repo-heading .repo-owner { color: var(--muted); font-weight: 400; font-size: 18px; text-decoration: none; }
+.repo-heading .repo-owner:hover { color: var(--accent); text-decoration: underline; }
 .repo-description { color: var(--muted); margin: 12px 0 0; max-width: 720px; }
 .repo-meta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
 

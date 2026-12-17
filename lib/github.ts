@@ -11,6 +11,30 @@ import type {
 const API_BASE = "https://api.github.com";
 const CACHE_SECONDS = 3600;
 
+const memoryCache = new Map<string, { expires: number; value: unknown }>();
+
+function readCache<T>(key: string): T | undefined {
+  const hit = memoryCache.get(key);
+  if (!hit) return undefined;
+  if (hit.expires < Date.now()) {
+    memoryCache.delete(key);
+    return undefined;
+  }
+  return hit.value as T;
+}
+
+function writeCache(key: string, value: unknown, seconds: number): void {
+  if (seconds > 0) memoryCache.set(key, { expires: Date.now() + seconds * 1000, value });
+}
+
+function toFriendlyError(status: number, message: string): GithubError {
+  if (status === 404) return new GithubError(status, "仓库不存在或为私有仓库");
+  if (status === 403 || status === 429) {
+    return new GithubError(status, "GitHub API 匿名调用次数已达上限（60 次/小时），请稍后再试");
+  }
+  return new GithubError(status, message);
+}
+
 interface GithubRepo {
   name: string;
   full_name: string;
@@ -65,6 +89,11 @@ function requestHeaders(): HeadersInit {
 
 async function gh<T>(path: string, revalidate = CACHE_SECONDS): Promise<T> {
   const isBrowser = typeof window !== "undefined";
+  if (isBrowser) {
+    const cached = readCache<T>(path);
+    if (cached !== undefined) return cached;
+  }
+
   const response = await fetch(`${API_BASE}${path}`, {
     headers: requestHeaders(),
     ...(isBrowser ? { cache: "no-store" as const } : { next: { revalidate } }),
@@ -79,14 +108,25 @@ async function gh<T>(path: string, revalidate = CACHE_SECONDS): Promise<T> {
     } catch {
       if (text) message = `HTTP ${response.status}: ${text.slice(0, 120)}`;
     }
-    throw new GithubError(response.status, message);
+    const rateLimited =
+      (response.status === 403 || response.status === 429) &&
+      (response.headers.get("x-ratelimit-remaining") === "0" ||
+        message.toLowerCase().includes("rate limit"));
+    throw rateLimited
+      ? toFriendlyError(429, message)
+      : toFriendlyError(response.status, message);
   }
 
-  return (await response.json()) as T;
+  const data = (await response.json()) as T;
+  if (isBrowser) writeCache(path, data, revalidate);
+  return data;
 }
 
 /** GitHub stats endpoints return 202 while computing; retry a few times. */
 async function ghStats<T>(path: string): Promise<T | null> {
+  const cached = readCache<T>(path);
+  if (cached !== undefined) return cached;
+
   for (let attempt = 0; attempt < 3; attempt++) {
     const response = await fetch(`${API_BASE}${path}`, {
       headers: requestHeaders(),
@@ -98,7 +138,9 @@ async function ghStats<T>(path: string): Promise<T | null> {
       continue;
     }
     if (!response.ok) return null;
-    return (await response.json()) as T;
+    const data = (await response.json()) as T;
+    writeCache(path, data, CACHE_SECONDS);
+    return data;
   }
   return null;
 }

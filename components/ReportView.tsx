@@ -57,10 +57,20 @@ export default function ReportView({ report }: { report: AnalysisReport }) {
           <Link className="back-link" href="/">← 返回首页</Link>
           <div className="repo-heading">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="repo-avatar" src={repo.owner.avatarUrl} alt={repo.owner.login} />
+            <img
+              className="repo-avatar"
+              src={repo.owner.avatarUrl}
+              alt={repo.owner.login}
+              onError={(event) => {
+                event.currentTarget.style.visibility = "hidden";
+              }}
+            />
             <div>
               <h1>
-                <span className="repo-owner">{repo.owner.login} / </span>
+                <a className="repo-owner" href={repo.owner.profile} target="_blank" rel="noreferrer">
+                  {repo.owner.login}
+                </a>
+                {" / "}
                 {repo.name}
               </h1>
             </div>

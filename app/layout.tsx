@@ -22,7 +22,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             </Link>
             <a
               className="header-link"
-              href="https://github.com/topics/github-api"
+              href="https://github.com/UONONO567/UONONO"
               target="_blank"
               rel="noreferrer"
             >

@@ -2,7 +2,7 @@
 
 > 输入任意 GitHub 仓库，30 秒生成一份可分享的可视化分析报告。
 
-**[▶ 在线体验（免费静态托管，永久可访问）](https://uonono567.github.io/UONONO/)**
+**[▶ 在线体验（GitHub Pages 免费静态托管，无需登录）：https://uonono567.github.io/UONONO/](https://uonono567.github.io/UONONO/)**
 
 ![RepoLens 分析报告](docs/report-full.png)
 
@@ -15,7 +15,7 @@ RepoLens 是一个基于 Next.js 的开源工具，把 GitHub 仓库的原始数
 - **核心贡献者**：展示提交数排名前 10 的贡献者及其头像
 - **健康评分**：从活跃度（30）、维护度（25）、文档完整度（20）、社区影响力（25）四个维度综合打分，并给出改进建议
 - **一键分享**：报告链接可复制，任何人打开都能看到同一份分析结果
-- **缓存与限流处理**：API 响应缓存 1 小时，stats 端点自动重试，兼容 GitHub 匿名调用限额
+- **缓存与限流处理**：浏览器端同一仓库 1 小时内自动复用缓存结果，stats 端点自动重试，触发 GitHub 匿名调用限额时给出明确提示
 
 ## 技术栈
 
@@ -30,8 +30,8 @@ RepoLens 是一个基于 Next.js 的开源工具，把 GitHub 仓库的原始数
 ## 快速开始
 
 ```bash
-git clone https://github.com/<your-username>/repolens.git
-cd repolens
+git clone https://github.com/UONONO567/UONONO.git
+cd UONONO
 npm install
 npm run dev
 ```
@@ -92,10 +92,23 @@ repolens/
 
 ## 简历描述参考
 
-- 开发 GitHub 仓库可视化分析平台，集成 GitHub REST API 实现多维度数据采集与聚合
-- 基于 SVG 自研环形图、提交热力图与健康评分仪表盘，实现零图表库依赖的轻量化可视化
-- 设计四维度仓库健康评分算法，结合缓存与重试策略优化 API 限流下的稳定性
-- 基于 Next.js 实现全栈应用并部署至 Vercel，支持生成可分享的交互式分析报告
+- 独立设计并开发 GitHub 仓库可视化分析平台 RepoLens，基于 Next.js 15 + TypeScript 实现数据采集、分析与报告渲染
+- 集成 GitHub REST API，聚合仓库基础信息、语言字节分布、52 周提交活动、贡献者与 Issue 等多维数据，并设计四维健康评分算法
+- 基于原生 SVG 自研环形图、提交热力图与评分仪表盘，零图表库依赖，首屏资源体积轻量
+- 设计浏览器端缓存、stats 接口重试与 API 限流降级策略，提升匿名调用限额下的可用性
+- 通过 Next.js 静态导出部署至 GitHub Pages 实现零成本在线访问，并配置 GitHub Actions 持续集成（类型检查 + 构建）
+
+## 架构说明
+
+```text
+浏览器（GitHub Pages 静态站点）
+  └─ lib/browser.ts        analyzeInBrowser()
+       ├─ lib/github.ts    并发请求 GitHub REST API（内存缓存 + 429 友好提示）
+       ├─ lib/analyze.ts   四维健康评分与亮点/建议生成
+       └─ components/*     纯 SVG 图表与评分卡渲染
+服务端（Node.js / Vercel，可选）
+  └─ app/api/analyze     复用了同一套 lib，带 1 小时响应缓存头
+```
 
 ## License
 
